@@ -60,6 +60,9 @@ After changing the provider, run `go install .` again to pick up the changes. To
 > **Note:** `terraform init` is only needed if the configuration also uses other providers, modules or a backend. Recent Terraform versions skip overridden providers during `init`; older versions may fail trying to find this provider in the registry.
 
 ## Run Tests
+
+The acceptance tests cover the provider only. They need the `terraform` CLI but not the API, as requests go to an in-memory fake defined in `internal/provider/provider_test.go`.
+
 ```
 cd internal/provider && TF_ACC=1 go test -v .
 ```
@@ -70,8 +73,3 @@ go install . && cd tools && go generate ./...
 ```
 
 With `dev_overrides` set, the docs are generated from the installed binary, so run `go install .` first or they will describe an old build.
-
-## Future Improvements
-
-- [] Add Group Association
-- [] Add Automated Resource and Datasource Genertion Development Process

@@ -16,6 +16,7 @@ type Task struct {
 	Title       types.String `tfsdk:"title"`
 	Description types.String `tfsdk:"description"`
 	Complete    types.Bool   `tfsdk:"complete"`
+	GroupId     types.String `tfsdk:"group_id"`
 }
 
 // toBody builds the API request body, leaving out values that are not set.
@@ -29,6 +30,9 @@ func (data Task) toBody() map[string]any {
 	}
 	if !data.Complete.IsNull() && !data.Complete.IsUnknown() {
 		body["complete"] = data.Complete.ValueBool()
+	}
+	if !data.GroupId.IsNull() && !data.GroupId.IsUnknown() {
+		body["group_id"] = data.GroupId.ValueString()
 	}
 	return body
 }
@@ -50,5 +54,10 @@ func (data *Task) fromBody(res gjson.Result) {
 		data.Complete = types.BoolValue(value.Bool())
 	} else {
 		data.Complete = types.BoolNull()
+	}
+	if value := res.Get("group_id"); value.Exists() && value.Type != gjson.Null {
+		data.GroupId = types.StringValue(value.String())
+	} else {
+		data.GroupId = types.StringNull()
 	}
 }

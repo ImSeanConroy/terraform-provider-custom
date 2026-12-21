@@ -15,9 +15,21 @@ attributes:
     example: Example
   - model_name: description
     type: String
+    computed: true
     description: Task description.
     example: Example
   - model_name: complete
     type: Bool
+    computed: true
     description: Task completion status.
     example: false
+  - model_name: group_id
+    type: String
+    description: Identifier of the group the task belongs to.
+    example: 42015d3b-3ab6-4355-8361-b65aa5223a6a
+    test_reference: custom_group.test.id
+
+test_prerequisites: |
+  resource "custom_group" "test" {
+    title = "Task group"
+  }

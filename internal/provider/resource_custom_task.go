@@ -67,6 +67,10 @@ func (r *taskResource) Schema(_ context.Context, _ resource.SchemaRequest, resp 
 				Optional:    true,
 				Computed:    true,
 			},
+			"group_id": schema.StringAttribute{
+				Description: "Identifier of the group the task belongs to.",
+				Optional:    true,
+			},
 		},
 	}
 }

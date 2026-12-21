@@ -58,6 +58,10 @@ func (d *taskDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, r
 				Description: "Task completion status.",
 				Computed:    true,
 			},
+			"group_id": schema.StringAttribute{
+				Description: "Identifier of the group the task belongs to.",
+				Computed:    true,
+			},
 		},
 	}
 }

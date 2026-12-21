@@ -9,11 +9,14 @@ id_attribute: str(required=False) # Attribute name in payload from which ID shou
 ds_description: str() # Data source description
 res_description: str() # Resource description
 attributes: list(include('attribute')) # List of attributes, "id" is always generated and must not be listed
+test_prerequisites: str(required=False) # HCL code that is included in the acceptance tests to define prerequisites
 ---
 attribute:
   model_name: str() # Name of the attribute in the model (payload)
   tf_name: str(required=False) # Name of the attribute in the Terraform resource, by default derived from model_name
   type: enum('String', 'Int64', 'Bool') # Type of the attribute
-  mandatory: bool(required=False) # Set to true if the attribute is mandatory, otherwise it is optional and computed
+  mandatory: bool(required=False) # Set to true if the attribute is mandatory, otherwise it is optional
+  computed: bool(required=False) # Set to true if the API returns a default value when an optional attribute is not set
   description: str() # Attribute description
-  example: any(str(), int(), bool()) # Example value for documentation
+  example: any(str(), int(), bool()) # Example value for documentation, also used for acceptance tests
+  test_reference: str(required=False) # Prerequisite attribute used instead of the example in acceptance tests, e.g. "custom_task.test.id"

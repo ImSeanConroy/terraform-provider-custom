@@ -17,7 +17,7 @@ const getTasks = (req, res) => {
 // @route         POST /tasks
 // @access        Public
 const createTask = (req, res) => {
-  const { title, description, complete } = req.body;
+  const { title, description, complete, group_id } = req.body;
   if (!title) {
     return res.status(400).json({ error: "task title is required" });
   }
@@ -27,6 +27,7 @@ const createTask = (req, res) => {
     title,
     description: description ? description : "",
     complete: complete ? complete : false,
+    group_id: group_id ? group_id : null,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
   };
@@ -54,7 +55,7 @@ const getTask = (req, res) => {
 // @access        Public
 const updateTask = (req, res) => {
   const { id } = req.params;
-  const { title, description, complete } = req.body;
+  const { title, description, complete, group_id } = req.body;
   const task = tasks.find((task) => task.id === id);
 
   if (!task) {
@@ -68,6 +69,7 @@ const updateTask = (req, res) => {
   task.title = title;
   task.description = description ? description : "";
   task.complete = complete ? complete : false;
+  task.group_id = group_id ? group_id : null;
   task.updatedAt = new Date().toISOString();
 
   res.json({ message: "Task updated", task });

@@ -28,7 +28,7 @@ resource "custom_group" "example" {
 
 ### Read-Only
 
-- `id` (String) Identifier of the group.
+- `id` (String) String uuid identifier of the group.
 
 ## Import
 

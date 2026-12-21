@@ -37,4 +37,4 @@ website/vendor
 # API
 node_modules
 
-/local
+local/

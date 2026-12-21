@@ -63,7 +63,9 @@ func (r *{{$type}}) Schema(_ context.Context, _ resource.SchemaRequest, resp *re
 				Required:    true,
 				{{- else}}
 				Optional:    true,
+				{{- if .Computed}}
 				Computed:    true,
+				{{- end}}
 				{{- end}}
 			},
 			{{- end}}
