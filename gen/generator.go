@@ -1,10 +1,14 @@
+// Copyright (c) HashiCorp, Inc.
+// SPDX-License-Identifier: MPL-2.0
+
 package main
 
 import (
+	"bytes"
 	"fmt"
+	"go/format"
 	"log"
 	"os"
-	"path"
 	"path/filepath"
 	"strings"
 	"text/template"
@@ -13,9 +17,7 @@ import (
 )
 
 const (
-	definitionsPath  = "./gen/definitions/"
-	providerTemplate = "./gen/templates/provider.go"
-	providerLocation = "./internal/provider/provider.go"
+	definitionsPath = "./gen/definitions/"
 )
 
 type t struct {
@@ -25,49 +27,46 @@ type t struct {
 }
 
 var templates = []t{
-	// {
-	// 	path:   "./gen/templates/data_source.go",
-	// 	prefix: "./internal/provider/data_source_custom_",
-	// 	suffix: ".go",
-	// },
-	// {
-	// 	path:   "./gen/templates/data_source_test.go",
-	// 	prefix: "./internal/provider/data_source_custom_",
-	// 	suffix: "_test.go",
-	// },
-	// {
-	// 	path:   "./gen/templates/resource.go",
-	// 	prefix: "./internal/provider/resource_custom_",
-	// 	suffix: ".go",
-	// },
-	// {
-	// 	path:   "./gen/templates/resource_test.go",
-	// 	prefix: "./internal/provider/resource_custom_",
-	// 	suffix: "_test.go",
-	// },
 	{
-		path:   "./gen/templates/data-source.tf",
+		path:   "./gen/templates/model.go.tmpl",
+		prefix: "./internal/provider/model_custom_",
+		suffix: ".go",
+	},
+	{
+		path:   "./gen/templates/data_source.go.tmpl",
+		prefix: "./internal/provider/data_source_custom_",
+		suffix: ".go",
+	},
+	{
+		path:   "./gen/templates/resource.go.tmpl",
+		prefix: "./internal/provider/resource_custom_",
+		suffix: ".go",
+	},
+	{
+		path:   "./gen/templates/data-source.tf.tmpl",
 		prefix: "./examples/data-sources/custom_",
 		suffix: "/data-source.tf",
 	},
 	{
-		path:   "./gen/templates/resource.tf",
+		path:   "./gen/templates/resource.tf.tmpl",
 		prefix: "./examples/resources/custom_",
 		suffix: "/resource.tf",
 	},
 	{
-		path:   "./gen/templates/import.sh",
+		path:   "./gen/templates/import.sh.tmpl",
 		prefix: "./examples/resources/custom_",
 		suffix: "/import.sh",
 	},
 }
 
+// YamlConfig is a single definition file. Keep in sync with gen/schema/schema.yaml.
 type YamlConfig struct {
 	Name           string                `yaml:"name"`
 	RestEndpoint   string                `yaml:"rest_endpoint"`
+	ResponseKey    string                `yaml:"response_key"`
+	IdAttribute    string                `yaml:"id_attribute"`
 	DsDescription  string                `yaml:"ds_description"`
 	ResDescription string                `yaml:"res_description"`
-	IdAttribute    string                `yaml:"id_attribute"`
 	Attributes     []YamlConfigAttribute `yaml:"attributes"`
 }
 
@@ -75,80 +74,134 @@ type YamlConfigAttribute struct {
 	ModelName   string `yaml:"model_name"`
 	TfName      string `yaml:"tf_name"`
 	Type        string `yaml:"type"`
-	Id          bool   `yaml:"id"`
-	Reference   bool   `yaml:"reference"`
 	Mandatory   bool   `yaml:"mandatory"`
 	Description string `yaml:"description"`
 	Example     string `yaml:"example"`
 }
 
-// Helper function to convert a string in snake case
+// gjsonMethods maps each supported attribute type to the gjson method that reads it.
+var gjsonMethods = map[string]string{
+	"String": "String",
+	"Int64":  "Int",
+	"Bool":   "Bool",
+}
+
+// toSnakeCase converts "Task Group" to "task_group".
 func toSnakeCase(str string) string {
 	return strings.ToLower(strings.ReplaceAll(str, " ", "_"))
 }
 
+// toPascalCase converts "Task Group" or "task_group" to "TaskGroup".
+func toPascalCase(str string) string {
+	words := strings.Split(toSnakeCase(str), "_")
+	for i, word := range words {
+		if word != "" {
+			words[i] = strings.ToUpper(word[:1]) + word[1:]
+		}
+	}
+	return strings.Join(words, "")
+}
+
+// toCamelCase converts "Task Group" or "task_group" to "taskGroup".
+func toCamelCase(str string) string {
+	pascal := toPascalCase(str)
+	if pascal == "" {
+		return ""
+	}
+	return strings.ToLower(pascal[:1]) + pascal[1:]
+}
+
 var functions = template.FuncMap{
-	"snakeCase": toSnakeCase,
+	"snakeCase":   toSnakeCase,
+	"camelCase":   toCamelCase,
+	"pascalCase":  toPascalCase,
+	"lower":       strings.ToLower,
+	"gjsonMethod": func(attrType string) string { return gjsonMethods[attrType] },
+}
+
+// loadConfig reads a definition file, applies defaults and validates it.
+func loadConfig(file string) (YamlConfig, error) {
+	config := YamlConfig{IdAttribute: "id"}
+
+	content, err := os.ReadFile(file)
+	if err != nil {
+		return config, err
+	}
+
+	// Reject unknown fields so that typos are not silently ignored.
+	decoder := yaml.NewDecoder(bytes.NewReader(content))
+	decoder.KnownFields(true)
+	if err := decoder.Decode(&config); err != nil {
+		return config, err
+	}
+
+	if config.Name == "" || config.RestEndpoint == "" {
+		return config, fmt.Errorf("name and rest_endpoint are required")
+	}
+
+	for i := range config.Attributes {
+		attr := &config.Attributes[i]
+		if attr.ModelName == "" {
+			return config, fmt.Errorf("attribute %d: model_name is required", i)
+		}
+		if attr.TfName == "" {
+			attr.TfName = toSnakeCase(attr.ModelName)
+		}
+		if attr.TfName == "id" {
+			return config, fmt.Errorf("attribute %q: id is always generated and must not be listed", attr.ModelName)
+		}
+		if _, ok := gjsonMethods[attr.Type]; !ok {
+			return config, fmt.Errorf("attribute %q: unsupported type %q", attr.ModelName, attr.Type)
+		}
+	}
+
+	return config, nil
+}
+
+// render executes a template and writes the result, formatting Go files.
+func render(tmplInfo t, config YamlConfig) error {
+	tmpl, err := template.New(filepath.Base(tmplInfo.path)).Funcs(functions).ParseFiles(tmplInfo.path)
+	if err != nil {
+		return err
+	}
+
+	var buf bytes.Buffer
+	if err := tmpl.Execute(&buf, config); err != nil {
+		return err
+	}
+
+	output := buf.Bytes()
+	outputFile := tmplInfo.prefix + toSnakeCase(config.Name) + tmplInfo.suffix
+	if filepath.Ext(outputFile) == ".go" {
+		if output, err = format.Source(output); err != nil {
+			return fmt.Errorf("formatting %s: %w", outputFile, err)
+		}
+	}
+
+	if err := os.MkdirAll(filepath.Dir(outputFile), 0755); err != nil {
+		return err
+	}
+	return os.WriteFile(outputFile, output, 0644)
 }
 
 func main() {
-	// Get list of YAML files in the definition directory
-	files, err := os.ReadDir(definitionsPath)
+	files, err := filepath.Glob(filepath.Join(definitionsPath, "*.yaml"))
 	if err != nil {
-		log.Fatal("Error reading definitions directory: %w", err)
+		log.Fatalf("Error listing definitions: %v", err)
 	}
 
-	// Loop through YAML files and process each
 	for _, file := range files {
-		if filepath.Ext(file.Name()) == ".yaml" {
-
-			// Read YAML file
-			yamlFile, err := os.ReadFile(filepath.Join(definitionsPath, file.Name()))
-			if err != nil {
-				log.Fatalf("Error reading YAML file %s: %v", file.Name(), err)
-				continue
-			}
-
-			// Parse YAML into struct
-			config := YamlConfig{}
-			err = yaml.Unmarshal(yamlFile, &config)
-			if err != nil {
-				log.Fatalf("Error parsing YAML file %s: %v", file.Name(), err)
-				continue
-			}
-
-			for _, tmplInfo := range templates {
-				// // Create a new template with the base name of the template file
-				tmpl, err := template.New(path.Base(tmplInfo.path)).Funcs(functions).ParseFiles(tmplInfo.path)
-				if err != nil {
-					log.Printf("Error parsing template file %s: %v", tmplInfo.path, err)
-					continue
-				}
-
-				// // Define output file path based on name field
-				outputFileName := fmt.Sprintf("%s%s%s", tmplInfo.prefix, toSnakeCase(config.Name), tmplInfo.suffix)
-				_, err = os.Open(outputFileName)
-				if err != nil {
-					os.MkdirAll(filepath.Dir(outputFileName), 0755)
-				}
-
-				// // // Create the output file
-				outFile, err := os.Create(outputFileName)
-				if err != nil {
-					log.Fatalf("Error creating ouput file %s: %v", outputFileName, err)
-					continue
-				}
-				defer outFile.Close()
-
-				err = tmpl.Execute(outFile, config)
-				if err != nil {
-					log.Fatalf("Error executing template %s: %v", tmplInfo.path, err)
-					continue
-				}
-
-			}
-			fmt.Printf("Template rendering completed successfully. %s\n", file.Name())
-
+		config, err := loadConfig(file)
+		if err != nil {
+			log.Fatalf("Error loading definition %s: %v", file, err)
 		}
+
+		for _, tmplInfo := range templates {
+			if err := render(tmplInfo, config); err != nil {
+				log.Fatalf("Error rendering template %s for %s: %v", tmplInfo.path, file, err)
+			}
+		}
+
+		fmt.Printf("Generated %s from %s\n", config.Name, file)
 	}
 }

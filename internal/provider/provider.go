@@ -167,8 +167,8 @@ func (p *customProvider) Resources(ctx context.Context) []func() resource.Resour
 
 func (p *customProvider) DataSources(ctx context.Context) []func() datasource.DataSource {
 	return []func() datasource.DataSource{
-		NewTasksDataSource,
-		NewGroupsDataSource,
+		NewTaskDataSource,
+		NewGroupDataSource,
 	}
 }
 

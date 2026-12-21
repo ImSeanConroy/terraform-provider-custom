@@ -15,8 +15,8 @@ Manages tasks.
 ```terraform
 # Manage example task.
 resource "custom_task" "example" {
-  title       = "Build terraform resource"
-  description = "Develop and test a custom terraform resource"
+  title       = "Example"
+  description = "Example"
   complete    = false
 }
 ```
@@ -35,13 +35,13 @@ resource "custom_task" "example" {
 
 ### Read-Only
 
-- `id` (String) String uuid identifier of the task.
+- `id` (String) Identifier of the task.
 
 ## Import
 
 Import is supported using the following syntax:
 
 ```shell
-# Order can be imported by specifying the string uuid identifier.
-terraform import custom_task.example 3f5b4d2e-8c12-4b8b-8cbb-3df2bcad50e5
+# task can be imported by specifying the string uuid identifier.
+terraform import custom_task.example "3f5b4d2e-8c12-4b8b-8cbb-3df2bcad50e5"
 ```
